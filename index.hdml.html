@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>藤田の備忘録 - Realtime Red</title>
+    <title>藤田の備忘録 - Project Management</title>
     <style>
         :root {
             --primary-bg: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
@@ -24,7 +24,7 @@
             background: var(--card-bg); 
             padding: 30px; border-radius: 24px; 
             box-shadow: 0 20px 50px rgba(232, 67, 147, 0.2); 
-            width: 100%; max-width: 550px; 
+            width: 100%; max-width: 600px; 
         }
 
         h2 { text-align: center; color: var(--text-main); margin-bottom: 25px; font-weight: 800; border-bottom: 3px solid var(--accent); padding-bottom: 10px; }
@@ -32,17 +32,19 @@
         .input-group { display: flex; flex-direction: column; gap: 10px; margin-bottom: 25px; }
         .row { display: flex; gap: 8px; flex-wrap: wrap; }
         
-        input { padding: 12px; border: 1px solid #fab1a0; border-radius: 10px; outline: none; font-size: 14px; }
-        input:focus { border-color: var(--accent); }
+        input, select { padding: 12px; border: 1px solid #fab1a0; border-radius: 10px; outline: none; font-size: 14px; box-sizing: border-box; }
+        input:focus, select:focus { border-color: var(--accent); }
         
         input[type="text"]#task-input { flex: 2; min-width: 200px; }
         input[type="text"]#user-input { flex: 1; min-width: 120px; }
+        input[type="text"]#successor-input { flex: 1; min-width: 120px; } /* 引継ぎ者 */
         input[type="datetime-local"] { flex: 1.5; min-width: 180px; }
+        select#progress-input { flex: 0.8; min-width: 100px; } /* 進捗率 */
         
         button#add-btn { 
-            padding: 12px; cursor: pointer; background: var(--accent); 
+            padding: 14px; cursor: pointer; background: var(--accent); 
             color: white; border: none; border-radius: 10px; font-weight: bold;
-            transition: 0.3s;
+            transition: 0.3s; margin-top: 5px; font-size: 16px;
         }
         button#add-btn:hover { background: var(--btn-hover); transform: translateY(-2px); }
 
@@ -53,20 +55,24 @@
             border-radius: 12px; padding: 15px; margin-bottom: 15px;
             display: flex; flex-direction: column; gap: 8px;
             box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            animation: fadeIn 0.3s ease;
         }
 
-        .task-title { font-weight: bold; font-size: 16px; }
-        .task-info { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        .task-title { font-weight: bold; font-size: 17px; color: #2d3436; }
+        .task-info { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; align-items: center; }
         .badge { padding: 4px 10px; border-radius: 8px; color: white; font-weight: bold; }
         .badge.user { background: #fd79a8; }
+        .badge.successor { background: #6c5ce7; } /* 引継ぎ者用カラー */
         .badge.date { background: #ff7675; }
+        .badge.progress { background: #00cec9; } /* 進捗率用カラー */
         .badge.status { background: #ffeaa7; color: #d35400; }
 
-        .doing { border-left-color: #fdcb6e; background: #fffdf0; }
         .completed { border-left-color: #b2bec3; background: #f9f9f9; opacity: 0.7; }
         .completed .task-title { text-decoration: line-through; color: #b2bec3; }
 
-        .btn-group { display: flex; gap: 5px; justify-content: flex-end; }
+        .btn-group { display: flex; gap: 5px; justify-content: flex-end; margin-top: 5px; }
         button.action-btn { border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; }
     </style>
 </head>
@@ -77,8 +83,18 @@
     <div class="input-group">
         <input type="text" id="task-input" placeholder="タスクの内容...">
         <div class="row">
-            <input type="text" id="user-input" placeholder="担当者名">
+            <input type="text" id="user-input" placeholder="現在の担当者">
+            <input type="text" id="successor-input" placeholder="引継ぎ者">
+        </div>
+        <div class="row">
             <input type="datetime-local" id="date-input">
+            <select id="progress-input">
+                <option value="0%">0%</option>
+                <option value="25%">25%</option>
+                <option value="50%">50%</option>
+                <option value="75%">75%</option>
+                <option value="100%">100%</option>
+            </select>
         </div>
         <button id="add-btn">プロジェクトに追加</button>
     </div>
@@ -102,24 +118,33 @@
     const db = getFirestore(app);
     const colRef = collection(db, "todos");
 
-    // タスクの追加
-    document.getElementById('add-btn').addEventListener('click', async () => {
-        const title = document.getElementById('task-input').value;
-        const user = document.getElementById('user-input').value || "未定";
-        const date = document.getElementById('date-input').value;
+    const addTask = async () => {
+        const tInput = document.getElementById('task-input');
+        const uInput = document.getElementById('user-input');
+        const sInput = document.getElementById('successor-input');
+        const dInput = document.getElementById('date-input');
+        const pInput = document.getElementById('progress-input');
 
-        if (!title) return;
+        if (!tInput.value) { alert("タスク内容を入力してください"); return; }
 
-        await addDoc(colRef, {
-            title, user, date,
-            status: "未着手",
-            createdAt: new Date()
-        });
+        try {
+            await addDoc(colRef, {
+                title: tInput.value,
+                user: uInput.value || "未定",
+                successor: sInput.value || "なし",
+                date: dInput.value,
+                progress: pInput.value,
+                status: "対応中",
+                createdAt: new Date()
+            });
+            tInput.value = ""; uInput.value = ""; sInput.value = ""; dInput.value = ""; pInput.value = "0%";
+        } catch (e) {
+            alert("保存に失敗しました。Firebaseの設定を確認してください。");
+        }
+    };
 
-        document.getElementById('task-input').value = "";
-    });
+    document.getElementById('add-btn').addEventListener('click', addTask);
 
-    // データのリアルタイム読み込み
     const q = query(colRef, orderBy("createdAt", "desc"));
     onSnapshot(q, (snapshot) => {
         const listEl = document.getElementById('task-list');
@@ -128,18 +153,18 @@
             const data = docSnap.data();
             const id = docSnap.id;
             const li = document.createElement('li');
-            if (data.status === "進行中") li.className = "doing";
             if (data.status === "完了") li.className = "completed";
 
             li.innerHTML = `
                 <div class="task-title">${data.title}</div>
                 <div class="task-info">
-                    <span class="badge user">👤 ${data.user}</span>
+                    <span class="badge user">担当: ${data.user}</span>
+                    <span class="badge successor">引継: ${data.successor}</span>
+                    <span class="badge progress">進捗: ${data.progress}</span>
                     <span class="badge date">⏰ ${data.date ? data.date.replace('T', ' ') : '期限なし'}</span>
-                    <span class="badge status">${data.status}</span>
                 </div>
                 <div class="btn-group">
-                    ${data.status !== '完了' ? `<button class="action-btn" style="background:#eee" onclick="window.updateStatus('${id}', '${data.status}')">進捗を変更</button>` : ''}
+                    ${data.status !== '完了' ? `<button class="action-btn" style="background:#eee" onclick="window.completeTask('${id}')">完了にする</button>` : ''}
                     <button class="action-btn" style="background:#ffebee;color:#d63031" onclick="window.deleteTask('${id}')">削除</button>
                 </div>
             `;
@@ -147,15 +172,11 @@
         });
     });
 
-    // ステータス更新（グローバル関数化）
-    window.updateStatus = async (id, currentStatus) => {
-        const nextStatus = currentStatus === "未着手" ? "進行中" : "完了";
-        await updateDoc(doc(db, "todos", id), { status: nextStatus });
+    window.completeTask = async (id) => {
+        await updateDoc(doc(db, "todos", id), { status: "完了", progress: "100%" });
     };
-
-    // 削除（グローバル関数化）
     window.deleteTask = async (id) => {
-        if (confirm("このタスクを削除しますか？")) {
+        if (confirm("削除してもよろしいですか？")) {
             await deleteDoc(doc(db, "todos", id));
         }
     };
