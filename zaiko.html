@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>在庫管理アプリ（修正版）</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background-color: #f0f4f8; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .input-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 30px; padding: 15px; background: #e9ecef; border-radius: 8px; }
+        .input-row { display: flex; gap: 10px; }
+        input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 4px; }
+        textarea { padding: 10px; border: 1px solid #ccc; border-radius: 4px; height: 50px; }
+        button#add-btn { padding: 12px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button#add-btn:hover { background: #0056b3; }
+        table { width: 100%; border-collapse: collapse; background: white; }
+        th, td { border: 1px solid #dee2e6; padding: 12px; text-align: left; }
+        th { background: #f8f9fa; }
+        .delete-btn { background: #ff4d4d; color: white; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>在庫管理</h1>
+
+    <div class="input-form">
+        <div class="input-row">
+            <input type="text" id="modelNumber" placeholder="型番">
+            <input type="number" id="price" placeholder="値段">
+            <input type="number" id="stock" placeholder="在庫数">
+        </div>
+        <textarea id="notes" placeholder="備考記入欄"></textarea>
+        <button id="add-btn" onclick="addItem()">在庫に登録する</button>
+    </div>
+
+    <table id="stockTable">
+        <thead>
+            <tr>
+                <th>型番</th>
+                <th>値段</th>
+                <th>在庫数</th>
+                <th>備考</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+    // 画面を開いたときにデータを表示する
+    document.addEventListener('DOMContentLoaded', displayItems);
+
+    function addItem() {
+        const model = document.getElementById('modelNumber').value;
+        const price = document.getElementById('price').value;
+        const stock = document.getElementById('stock').value;
+        const notes = document.getElementById('notes').value;
+
+        // 型番さえあれば登録できるように制限を緩めました
+        if (!model) {
+            alert("型番を入力してください");
+            return;
+        }
+
+        const item = {
+            id: Date.now(),
+            model: model,
+            price: price || 0,
+            stock: stock || 0,
+            notes: notes || ""
+        };
+
+        // 保存
+        const inventory = JSON.parse(localStorage.getItem('myInventory') || '[]');
+        inventory.push(item);
+        localStorage.setItem('myInventory', JSON.stringify(inventory));
+
+        // 入力欄を空にする
+        document.getElementById('modelNumber').value = "";
+        document.getElementById('price').value = "";
+        document.getElementById('stock').value = "";
+        document.getElementById('notes').value = "";
+
+        // 再表示
+        displayItems();
+    }
+
+    function displayItems() {
+        const inventory = JSON.parse(localStorage.getItem('myInventory') || '[]');
+        const tbody = document.querySelector('#stockTable tbody');
+        tbody.innerHTML = "";
+
+        inventory.forEach(item => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${item.model}</td>
+                <td>${Number(item.price).toLocaleString()}円</td>
+                <td>${item.stock}</td>
+                <td>${item.notes}</td>
+                <td><button class="delete-btn" onclick="deleteItem(${item.id})">削除</button></td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function deleteItem(id) {
+        let inventory = JSON.parse(localStorage.getItem('myInventory') || '[]');
+        inventory = inventory.filter(item => item.id !== id);
+        localStorage.setItem('myInventory', JSON.stringify(inventory));
+        displayItems();
+    }
+</script>
+
+</body>
+</html>
